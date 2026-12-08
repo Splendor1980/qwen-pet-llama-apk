@@ -1,30 +1,41 @@
 name: build-android-apk
-on:
-  workflow_dispatch: {}
-
+on: workflow_dispatch
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           repository: ggml-org/llama.cpp
           ref: master
-          path: llama.cpp
+          path: llama
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
+          java-version: '17'
+      - name: Install SDK/NDK
+        uses: android-actions/setup-android@v3
         with:
-          api-level: 34
-          ndk-version: "26.1.10909125"
-      - name: assemble debug apk (llama.cpp android app, qwen3_5-capable mainline)
-        working-directory: llama.cpp/android
-        run: ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+          cmdline-tools-version: "16.0"
+          packages: 'platform-tools,platforms;android-34,build-tools;34.0.0,ndk;26.1.10909125'
+          log-accepted-android-sdk-licenses: true
+      - name: Set NDK env
+        run: |
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> $GITHUB_ENV
+        shell: bash
+      - name: gradlew assembleDebug
+        working-directory: llama/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
+      - name: upload apk
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: qwen-pet-llama-apk
-          path: llama.cpp/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            llama/android/app/build/outputs/apk/**/*.apk
           retention-days: 7
